@@ -17,7 +17,7 @@ from app.schemas.note import (
 from app.core.logging import logger
 from app.core.exceptions import CustomException
 
-from app.services.ai_service import summarize_note
+from app.services.ai.ai_factory import get_ai_provider
 from app.schemas.ai import SummaryResponse
 router = APIRouter()
 
@@ -197,6 +197,7 @@ def delete_note(
 
 
 
+
 @router.post(
     "/notes/{note_id}/summarize",
     response_model=SummaryResponse
@@ -215,12 +216,25 @@ def summarize_existing_note(
         raise CustomException("Note not found", 404)
 
     try:
-        summary = summarize_note(note.content)
+        ai = get_ai_provider()
+        summary = ai.summarize(note.content)
+
+        if not summary:
+            raise ValueError("AI returned an empty summary")
+
     except ValueError as exc:
         raise CustomException(str(exc), 400)
+
+    except Exception:
+        logger.exception(
+            "AI summarization failed for note: %s",
+            note_id
+        )
+        raise CustomException("AI summarization failed", 500)
 
     return {
         "success": True,
         "note_id": note.id,
         "summary": summary
     }
+
